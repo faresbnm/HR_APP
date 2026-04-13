@@ -1,0 +1,42 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+// AGP 8+ compatibility for legacy plugins that don't declare `namespace`
+subprojects { subproject ->
+    subproject.plugins.withId("com.android.library") {
+        def androidExt = subproject.extensions.findByName("android")
+        if (androidExt != null) {
+            def hasNamespace = androidExt.hasProperty("namespace") && androidExt.namespace != null
+            if (!hasNamespace) {
+                def manifestFile = file("${subproject.projectDir}/src/main/AndroidManifest.xml")
+                if (manifestFile.exists()) {
+                    def manifestText = manifestFile.getText("UTF-8")
+                    def m = manifestText =~ /package\\s*=\\s*\"([^\"]+)\"/
+                    if (m.find()) {
+                        androidExt.namespace = m.group(1)
+                    } else {
+                        androidExt.namespace = "dev.flutter.legacy.${subproject.name.replace('-', '_')}"
+                    }
+                } else {
+                    androidExt.namespace = "dev.flutter.legacy.${subproject.name.replace('-', '_')}"
+                }
+            }
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}
